@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Waifu Breaker: 5 Level Campaign</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Fredoka+One&family=M+PLUS+Rounded+1c:wght@400;700&display=swap');
+
+        :root {
+            --bg-color: #1a1a24;
+            --primary: #00d4ff;
+            --accent: #ff007f;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #000;
+            font-family: 'M PLUS Rounded 1c', sans-serif;
+            overflow: hidden;
+            touch-action: none;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100%;
+            max-width: 500px;
+            height: 100%;
+            max-height: 850px;
+            background-color: var(--bg-color);
+            background-image: 
+                radial-gradient(circle at 50% 50%, #2a2a35 0%, #1a1a24 100%);
+            box-shadow: 0 0 30px rgba(0, 0, 0, 0.5);
+            overflow: hidden;
+            border: 1px solid #333;
+        }
+
+        canvas { display: block; width: 100%; height: 100%; }
+
+        /* UI Layer */
+        .ui-layer {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            display: flex; flex-direction: column;
+            justify-content: space-between;
+        }
+
+        #top-bar {
+            padding: 10px 15px;
+            background: linear-gradient(to bottom, rgba(0,0,0,0.9), transparent);
+            z-index: 10;
+        }
+
+        .hud-row {
+            display: flex; justify-content: space-between;
+            font-family: 'Fredoka One', cursive;
+            font-size: 20px; color: white;
+            margin-bottom: 5px;
+        }
+
+        /* Progress Bar for Level Waves */
+        #progress-container {
+            width: 100%; height: 6px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 3px; overflow: hidden;
+        }
+        #progress-fill {
+            height: 100%; width: 0%;
+            background: var(--primary);
+            transition: width 0.3s;
+        }
+
+        /* Character & Dialogue */
+        #character-area {
+            position: absolute; bottom: 0; left: 0;
+            width: 100%; height: 240px;
+            pointer-events: none;
+            display: flex; justify-content: center; align-items: flex-end;
+            z-index: 5;
+        }
+
+        #waifu-sprite {
+            max-height: 100%; max-width: 90%;
+            object-fit: contain;
+            filter: drop-shadow(0 0 15px rgba(0,0,0,0.6));
+            transition: transform 0.2s;
+        }
+
+        #dialogue-box {
+            position: absolute; bottom: 220px; left: 50%;
+            transform: translateX(-50%) scale(0);
+            background: rgba(255, 255, 255, 0.95);
+            color: #222; padding: 12px 20px;
+            border-radius: 20px; border-bottom-left-radius: 2px;
+            max-width: 80%; text-align: center;
+            font-weight: 700; font-size: 15px;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.4);
+            transition: all 0.3s; opacity: 0;
+            z-index: 20; border: 2px solid var(--primary);
+        }
+        #dialogue-box.active { transform: translateX(-50%) scale(1); opacity: 1; }
+
+        /* Screens */
+        .screen {
+            position: absolute; top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: rgba(13, 13, 22, 0.98);
+            display: flex; flex-direction: column;
+            justify-content: center; align-items: center;
+            z-index: 100; pointer-events: auto;
+            backdrop-filter: blur(10px);
+            transition: opacity 0.3s;
+        }
+        .hidden { opacity: 0; pointer-events: none; }
+
+        h1 {
+            font-family: 'Fredoka One', cursive; font-size: 40px;
+            margin-bottom: 20px; text-align: center;
+            background: -webkit-linear-gradient(45deg, #00d4ff, #ff007f);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+        }
+
+        .btn {
+            background: linear-gradient(45deg, #ff007f, #ff5e00);
+            border: 2px solid rgba(255,255,255,0.2);
+            padding: 15px 50px; border-radius: 50px;
+            color: white; font-family: 'Fredoka One', cursive;
+            font-size: 22px; cursor: pointer; margin: 10px;
+            box-shadow: 0 0 20px rgba(255, 0, 127, 0.3);
+            transition: transform 0.1s;
+        }
+        .btn:active { transform: scale(0.95); }
+
+        /* Char Select */
+        .char-grid { display: flex; gap: 15px; margin-bottom: 30px; }
+        .char-card {
+            width: 90px; height: 130px;
+            background: rgba(255,255,255,0.05);
+            border: 2px solid rgba(255,255,255,0.1);
+            border-radius: 15px; cursor: pointer;
+            display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+        }
+        .char-card.selected {
+            border-color: var(--primary);
+            background: rgba(0, 212, 255, 0.15);
+            transform: translateY(-5px);
+        }
+        .char-emoji { font-size: 40px; margin-bottom: 5px; }
+        .char-name { color: white; font-size: 12px; font-weight: bold; }
+
+        /* Level Victory Screen Specifics */
+        #victory-screen h1 {
+            background: -webkit-linear-gradient(45deg, #ffd700, #ff8c00);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+        }
+        .stat-box {
+            background: rgba(255,255,255,0.1);
+            padding: 15px; border-radius: 10px;
+            text-align: center; color: white; margin-bottom: 20px;
+        }
+
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+
+        <div class="ui-layer">
+            <div id="top-bar">
+                <div class="hud-row">
+                    <div>LEVEL <span id="level-display">1</span></div>
+                    <div>SCORE <span id="score">0</span></div>
+                </div>
+                <div style="font-size:10px; color:#aaa; margin-bottom:3px;">WAVE PROGRESS</div>
+                <div id="progress-container">
+                    <div id="progress-fill"></div>
+                </div>
+            </div>
+            
+            <div id="dialogue-box">...</div>
+
+            <div id="character-area">
+                <img id="waifu-sprite" src="" style="display:none;" alt="Character">
+                <div id="fallback-visual" style="font-size: 130px; margin-bottom: -15px;"></div> 
+            </div>
+        </div>
+
+        <!-- Start Screen -->
+        <div id="start-screen" class="screen">
+            <h1>Waifu<br>Breaker</h1>
+            <p style="color:#aaa; font-size:14px; margin-bottom:15px;">SELECT YOUR PARTNER</p>
+            <div class="char-grid">
+                <div class="char-card" onclick="selectChar('yandere', this)">
+                    <div class="char-emoji">🔪</div><div class="char-name">Akari</div>
+                </div>
+                <div class="char-card selected" onclick="selectChar('tsundere', this)">
+                    <div class="char-emoji">😒</div><div class="char-name">Rin</div>
+                </div>
+                <div class="char-card" onclick="selectChar('child', this)">
+                    <div class="char-emoji">🧸</div><div class="char-name">Hana</div>
+                </div>
+            </div>
+            <button class="btn" onclick="initLevel(1)">START GAME</button>
+        </div>
+
+        <!-- Level Complete Screen -->
+        <div id="victory-screen" class="screen hidden">
+            <h1>VICTORY!</h1>
+            <div class="stat-box">
+                <p style="font-size:18px; margin:0;">Level <span id="vic-level">1</span> Complete</p>
+                <p style="font-size:14px; color:#ccc; margin-top:5px;" id="vic-msg">"Good job!"</p>
+            </div>
+            <button class="btn" onclick="nextLevel()">NEXT LEVEL</button>
+        </div>
+
+        <!-- Game Over Screen -->
+        <div id="game-over-screen" class="screen hidden">
+            <h1 style="color:#ff3333 !important; -webkit-text-fill-color: #ff3333;">DEFEAT</h1>
+            <p id="lose-msg" style="color:white; margin-bottom:20px; text-align:center; padding:0 20px;">...</p>
+            <button class="btn" onclick="retryLevel()">TRY AGAIN</button>
+            <button class="btn" style="background:#444; font-size:16px;" onclick="showStartScreen()">MENU</button>
+        </div>
+        
+        <!-- Game Complete (All Levels) -->
+        <div id="endgame-screen" class="screen hidden">
+            <h1>CAMPAIGN<br>COMPLETE!</h1>
+            <div style="font-size:60px;">👑</div>
+            <p style="color:white; text-align:center; padding:20px;">You cleared all 5 levels!<br>Your Waifu is impressed!</p>
+            <button class="btn" onclick="showStartScreen()">MAIN MENU</button>
+        </div>
+    </div>
+
+    <script>
+        /* =========================================
+           ASSETS CONFIGURATION
+           ========================================= */
+        const ASSETS = {
+            yandere: {
+                name: "Akari", color: "#ff003c", img: "F:\download\new anime game\images\akari.png", fallback_emoji: "😈",
+                lines: {
+                    start: ["Level {L}? Easy for us.", "Don't let them touch me."],
+                    win: ["See? We are perfect together.", "Next level... don't leave me."],
+                    lose: ["No... NO! Try again!", "I won't let it end here."],
+                    hit: ["Die!", "Break!"],
+                    combo: ["Wonderful!", "Yes! YES!"]
+                }
+            },
+            tsundere: {
+                name: "Rin", color: "#ff9100", img: "", fallback_emoji: "😒",
+                lines: {
+                    start: ["Level {L}... try not to mess up.", "I'm ready, I guess."],
+                    win: ["Hmph. Not bad.", "Finally over. Next?"],
+                    lose: ["Are you kidding me?!", "I can't believe you lost!"],
+                    hit: ["Take that!", "Weak!"],
+                    combo: ["Okay, you're good!", "Don't get cocky!"]
+                }
+            },
+            child: {
+                name: "Hana", color: "#00ffaa", img: "", fallback_emoji: "✨",
+                lines: {
+                    start: ["Level {L}! Let's go!", "Hana will help!"],
+                    win: ["Yay! We won!", "Did you see that?!"],
+                    lose: ["Ouchie...", "Hana wants to try again!"],
+                    hit: ["Boing!", "Pop!"],
+                    combo: ["Wow!", "So fast!"]
+                }
+            }
+        };
+
+        /* =========================================
+           LEVEL CONFIGURATION
+           ========================================= */
+        const LEVELS = [
+            { id: 1, name: "Tutorial", rows: 3,  hpMin: 1, hpMax: 2 },
+            { id: 2, name: "Warm Up",  rows: 5,  hpMin: 2, hpMax: 4 },
+            { id: 3, name: "Combat",   rows: 8,  hpMin: 3, hpMax: 6 },
+            { id: 4, name: "Horde",    rows: 12, hpMin: 5, hpMax: 10 },
+            { id: 5, name: "The End",  rows: 15, hpMin: 8, hpMax: 15 }
+        ];
+
+        /* =========================================
+           GAME ENGINE
+           ========================================= */
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        let width, height;
+
+        // Constants
+        const COLS = 9;
+        const BOTTOM_MARGIN = 240;
+        const TOP_MARGIN = 60;
+
+        // Game State
+        let selectedCharKey = 'tsundere';
+        let currentLevelIndex = 0; // 0 to 4
+        let gameState = 'START';
+        
+        // Entity Arrays
+        let balls = [];
+        let blocks = [];
+        let particles = [];
+
+        // Mechanics
+        let score = 0;
+        let ballCount = 1;
+        let ballRadius = 0;
+        let blockWidth = 0, blockHeight = 0;
+        let startX, startY;
+        let launchVector = {x: 0, y: 0};
+        
+        // Logic Vars
+        let rowsSpawned = 0;
+        let ballsToShoot = 0;
+        let shootTimer = 0;
+        let newStartX = null;
+        let isDragging = false;
+        let mouseX=0, mouseY=0;
+
+        // Resize Logic
+        function resize() {
+            const container = document.getElementById('game-container');
+            width = canvas.width = container.clientWidth;
+            height = canvas.height = container.clientHeight;
+            blockWidth = width / COLS;
+            blockHeight = blockWidth * 0.9;
+            ballRadius = blockWidth * 0.15;
+            if(gameState !== 'SHOOTING') {
+                startX = width/2; 
+                startY = height - BOTTOM_MARGIN;
+            }
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        // --- Core Functions ---
+
+        function selectChar(key, el) {
+            selectedCharKey = key;
+            document.querySelectorAll('.char-card').forEach(c => c.classList.remove('selected'));
+            el.classList.add('selected');
+        }
+
+        function initLevel(levelNum) {
+            currentLevelIndex = levelNum - 1;
+            
+            // Hide all screens
+            document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden'));
+            
+            // Reset Game Logic
+            balls = [];
+            blocks = [];
+            particles = [];
+            
+            // Persist ball count slightly? No, reset for level balance, or keep?
+            // Let's reset ball count to 1 + (LevelIndex * 2) to help scaling
+            ballCount = 1 + (currentLevelIndex * 2);
+            score = 0;
+            rowsSpawned = 0;
+            
+            startX = width / 2;
+            startY = height - BOTTOM_MARGIN;
+            
+            updateVisuals();
+            updateProgressUI();
+            
+            // Add initial row
+            addBlockRow(); 
+
+            gameState = 'AIMING';
+            
+            // Voice Line
+            let txt = ASSETS[selectedCharKey].lines.start[0].replace("{L}", levelNum);
+            showDialogue(txt);
+            
+            requestAnimationFrame(gameLoop);
+        }
+
+        function nextLevel() {
+            if (currentLevelIndex + 1 >= LEVELS.length) {
+                document.getElementById('victory-screen').classList.add('hidden');
+                document.getElementById('endgame-screen').classList.remove('hidden');
+            } else {
+                initLevel(currentLevelIndex + 2); // +1 index, +1 for human reading
+            }
+        }
+
+        function retryLevel() {
+            initLevel(currentLevelIndex + 1);
+        }
+
+        function showStartScreen() {
+            document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden'));
+            document.getElementById('start-screen').classList.remove('hidden');
+        }
+
+        function updateVisuals() {
+            const char = ASSETS[selectedCharKey];
+            const sprite = document.getElementById('waifu-sprite');
+            const fallback = document.getElementById('fallback-visual');
+            
+            if (char.img) {
+                sprite.src = char.img;
+                sprite.style.display = 'block';
+                fallback.style.display = 'none';
+            } else {
+                sprite.style.display = 'none';
+                fallback.innerText = char.fallback_emoji;
+                fallback.style.display = 'block';
+            }
+            document.documentElement.style.setProperty('--primary', char.color);
+            document.getElementById('level-display').innerText = currentLevelIndex + 1;
+        }
+
+        function updateProgressUI() {
+            const lvl = LEVELS[currentLevelIndex];
+            const pct = (rowsSpawned / lvl.rows) * 100;
+            document.getElementById('progress-fill').style.width = Math.min(pct, 100) + "%";
+            document.getElementById('score').innerText = score;
+        }
+
+        // --- Gameplay Logic ---
+
+        function addBlockRow() {
+            const lvl = LEVELS[currentLevelIndex];
+
+            // 1. Move existing blocks down
+            for (let b of blocks) {
+                b.row++;
+                b.y += blockHeight;
+                // Check Lose Condition
+                if (b.y + blockHeight > startY - 10) {
+                    gameOver();
+                    return;
+                }
+            }
+
+            // 2. Check if we should spawn a new row
+            if (rowsSpawned < lvl.rows) {
+                for (let c = 0; c < COLS; c++) {
+                    let rand = Math.random();
+                    if (rand < 0.35) continue; // Empty space
+
+                    let x = c * blockWidth;
+                    let y = TOP_MARGIN + blockHeight;
+
+                    if (rand > 0.92) {
+                        // Bonus Ball
+                        blocks.push({
+                            c: c, r: 0, x: x, y: y,
+                            type: 'bonus', hp: 1, maxHp: 1, color: '#fff'
+                        });
+                    } else {
+                        // Block
+                        let hp = Math.floor(Math.random() * (lvl.hpMax - lvl.hpMin + 1)) + lvl.hpMin;
+                        // Occasional tanky block
+                        if(Math.random() < 0.1) hp = Math.floor(hp * 1.5);
+
+                        blocks.push({
+                            c: c, r: 0, x: x, y: y,
+                            type: 'block', hp: hp, maxHp: hp,
+                            color: `hsl(${Math.random() * 40 + (currentLevelIndex * 40) % 360}, 70%, 60%)`
+                        });
+                    }
+                }
+                rowsSpawned++;
+                updateProgressUI();
+            }
+        }
+
+        function shootBalls() {
+            gameState = 'SHOOTING';
+            ballsToShoot = ballCount;
+            shootTimer = 0;
+            newStartX = null;
+        }
+
+        function updatePhysics() {
+            // Spawn
+            if (ballsToShoot > 0) {
+                shootTimer++;
+                if (shootTimer % 4 === 0) {
+                    balls.push({
+                        x: startX, y: startY,
+                        vx: launchVector.x, vy: launchVector.y,
+                        active: true
+                    });
+                    ballsToShoot--;
+                }
+            }
+
+            let allLanded = (ballsToShoot === 0);
+
+            balls.forEach(ball => {
+                if (!ball.active) return;
+                allLanded = false;
+
+                ball.x += ball.vx;
+                ball.y += ball.vy;
+
+                // Walls
+                if (ball.x < ballRadius) { ball.x = ballRadius; ball.vx *= -1; }
+                if (ball.x > width - ballRadius) { ball.x = width - ballRadius; ball.vx *= -1; }
+                if (ball.y < ballRadius) { ball.y = ballRadius; ball.vy *= -1; }
+
+                // Floor
+                if (ball.y > startY) {
+                    ball.active = false;
+                    ball.vx = 0; ball.vy = 0;
+                    if (newStartX === null) newStartX = ball.x;
+                    return;
+                }
+
+                // Collisions
+                // Grid optimization
+                let col = Math.floor(ball.x / blockWidth);
+                if (col < 0) col = 0; if (col >= COLS) col = COLS-1;
+
+                for (let i = blocks.length - 1; i >= 0; i--) {
+                    let b = blocks[i];
+                    // Hit Check
+                    if (ball.x + ballRadius > b.x && ball.x - ballRadius < b.x + blockWidth &&
+                        ball.y + ballRadius > b.y && ball.y - ballRadius < b.y + blockHeight) {
+                        
+                        if (b.type === 'bonus') {
+                            ballCount++;
+                            createParticles(b.x + blockWidth/2, b.y + blockHeight/2, '#fff', 5);
+                            blocks.splice(i, 1);
+                        } else {
+                            // Bounce Logic
+                            let overlapLeft = (ball.x + ballRadius) - b.x;
+                            let overlapRight = (b.x + blockWidth) - (ball.x - ballRadius);
+                            let overlapTop = (ball.y + ballRadius) - b.y;
+                            let overlapBottom = (b.y + blockHeight) - (ball.y - ballRadius);
+                            let min = Math.min(overlapLeft, overlapRight, overlapTop, overlapBottom);
+                            
+                            if (min === overlapLeft || min === overlapRight) ball.vx *= -1;
+                            else ball.vy *= -1;
+
+                            b.hp--;
+                            score++;
+                            if (b.hp <= 0) {
+                                createParticles(b.x + blockWidth/2, b.y + blockHeight/2, b.color, 8);
+                                blocks.splice(i, 1);
+                                if(Math.random() > 0.8) showDialogue(ASSETS[selectedCharKey].lines.hit[0]);
+                            }
+                        }
+                        break; 
+                    }
+                }
+            });
+
+            // Particles
+            for(let i=particles.length-1; i>=0; i--) {
+                let p = particles[i];
+                p.x += p.vx; p.y += p.vy;
+                p.life -= 0.05;
+                if(p.life <= 0) particles.splice(i, 1);
+            }
+
+            if (allLanded && ballsToShoot === 0) endTurn();
+        }
+
+        function endTurn() {
+            if (newStartX !== null) startX = Math.max(20, Math.min(width - 20, newStartX));
+            balls = [];
+            
+            // Check Win Condition (No blocks + All rows spawned)
+            const lvl = LEVELS[currentLevelIndex];
+            if (blocks.length === 0 && rowsSpawned >= lvl.rows) {
+                levelVictory();
+            } else {
+                addBlockRow();
+                if (gameState !== 'END') gameState = 'AIMING';
+            }
+        }
+
+        function levelVictory() {
+            gameState = 'END';
+            const char = ASSETS[selectedCharKey];
+            document.getElementById('vic-level').innerText = currentLevelIndex + 1;
+            document.getElementById('vic-msg').innerText = char.lines.win[0];
+            document.getElementById('victory-screen').classList.remove('hidden');
+        }
+
+        function gameOver() {
+            gameState = 'END';
+            const char = ASSETS[selectedCharKey];
+            document.getElementById('lose-msg').innerText = char.lines.lose[0];
+            document.getElementById('game-over-screen').classList.remove('hidden');
+        }
+
+        function createParticles(x, y, color, count) {
+            for(let i=0; i<count; i++) {
+                particles.push({
+                    x: x, y: y,
+                    vx: (Math.random() - 0.5) * 8, vy: (Math.random() - 0.5) * 8,
+                    life: 1.0, color: color
+                });
+            }
+        }
+
+        function showDialogue(text) {
+            const box = document.getElementById('dialogue-box');
+            box.innerText = text;
+            box.style.borderColor = ASSETS[selectedCharKey].color;
+            box.classList.add('active');
+            setTimeout(() => box.classList.remove('active'), 2500);
+        }
+
+        // --- Input & Draw ---
+
+        canvas.addEventListener('mousedown', pDown);
+        canvas.addEventListener('touchstart', e => pDown(e.touches[0]));
+        window.addEventListener('mousemove', pMove);
+        window.addEventListener('touchmove', e => pMove(e.touches[0]));
+        window.addEventListener('mouseup', pUp);
+        window.addEventListener('touchend', pUp);
+
+        function pDown(e) {
+            if (gameState !== 'AIMING') return;
+            const r = canvas.getBoundingClientRect();
+            if (e.clientY - r.top > startY + 20) return;
+            isDragging = true;
+            updatePos(e);
+        }
+        function pMove(e) { if(isDragging) updatePos(e); }
+        function pUp() {
+            if(isDragging && gameState === 'AIMING') {
+                isDragging = false;
+                let dx = mouseX - startX, dy = mouseY - startY;
+                if(dy > -10) return; // Must aim up
+                let len = Math.sqrt(dx*dx+dy*dy);
+                launchVector = { x: (dx/len)*15, y: (dy/len)*15 };
+                shootBalls();
+            }
+        }
+        function updatePos(e) {
+            const r = canvas.getBoundingClientRect();
+            mouseX = e.clientX - r.left; mouseY = e.clientY - r.top;
+        }
+
+        function draw() {
+            ctx.clearRect(0,0,width,height);
+
+            // Blocks
+            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            blocks.forEach(b => {
+                if (b.type === 'bonus') {
+                    ctx.strokeStyle='#fff'; ctx.lineWidth=3; ctx.beginPath();
+                    ctx.arc(b.x+blockWidth/2, b.y+blockHeight/2, blockWidth/4, 0, Math.PI*2);
+                    ctx.stroke();
+                    ctx.fillStyle='#fff'; ctx.font='bold 16px Arial';
+                    ctx.fillText('+', b.x+blockWidth/2, b.y+blockHeight/2);
+                } else {
+                    // Glossy Block
+                    ctx.fillStyle = b.color;
+                    ctx.globalAlpha = 0.3;
+                    ctx.fillRect(b.x+2, b.y+2, blockWidth-4, blockHeight-4);
+                    ctx.globalAlpha = 1;
+                    ctx.strokeStyle = b.color; ctx.lineWidth = 2;
+                    ctx.strokeRect(b.x+2, b.y+2, blockWidth-4, blockHeight-4);
+                    
+                    ctx.fillStyle = '#fff'; ctx.font = 'bold 16px "Fredoka One"';
+                    ctx.fillText(b.hp, b.x+blockWidth/2, b.y+blockHeight/2);
+                }
+            });
+
+            // Balls
+            ctx.fillStyle = '#fff';
+            balls.forEach(b => {
+                if(b.active) { ctx.beginPath(); ctx.arc(b.x, b.y, ballRadius, 0, Math.PI*2); ctx.fill(); }
+            });
+
+            // Particles
+            particles.forEach(p => {
+                ctx.fillStyle = p.color; ctx.globalAlpha = p.life;
+                ctx.fillRect(p.x, p.y, 4, 4); ctx.globalAlpha = 1;
+            });
+
+            // Aim
+            if (gameState === 'AIMING' || gameState === 'SHOOTING') {
+                ctx.fillStyle = ASSETS[selectedCharKey].color;
+                ctx.beginPath(); ctx.arc(startX, startY, 6, 0, Math.PI*2); ctx.fill();
+                ctx.fillStyle = '#fff'; ctx.font = '12px sans-serif';
+                ctx.fillText(`x${ballCount}`, startX, startY+20);
+
+                if (gameState === 'AIMING' && isDragging) {
+                    let dx = mouseX - startX, dy = mouseY - startY;
+                    if(dy < 0) {
+                        ctx.strokeStyle = ASSETS[selectedCharKey].color;
+                        ctx.lineWidth = 2; ctx.setLineDash([5, 5]);
+                        ctx.beginPath(); ctx.moveTo(startX, startY);
+                        let angle = Math.atan2(dy, dx);
+                        ctx.lineTo(startX+Math.cos(angle)*800, startY+Math.sin(angle)*800);
+                        ctx.stroke(); ctx.setLineDash([]);
+                    }
+                }
+            }
+            
+            // Danger Line
+            ctx.strokeStyle = 'rgba(255,0,0,0.3)'; ctx.lineWidth=1;
+            ctx.beginPath(); ctx.moveTo(0, startY-10); ctx.lineTo(width, startY-10); ctx.stroke();
+        }
+
+        function gameLoop() {
+            if(gameState === 'SHOOTING') updatePhysics();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+    </script>
+</body>
+</html>
